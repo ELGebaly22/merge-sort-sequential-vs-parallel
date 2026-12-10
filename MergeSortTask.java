@@ -17,7 +17,7 @@ public class MergeSortTask extends RecursiveAction {
     protected void compute() {
         if (low >= high) return;
         if (high - low + 1 <= threshold) {
-            MergeSort.sequentialMergeSort(arr , low , high);
+            SequentialMergeSort.sequentialMergeSort(arr , low , high);
             return;
         }
         int mid = low + (high - low) / 2;
@@ -26,6 +26,6 @@ public class MergeSortTask extends RecursiveAction {
         left.fork();
         right.compute();
         left.join();
-        MergeSort.merge(arr , low , mid , high);
+        SequentialMergeSort.merge(arr , low , mid , high);
     }
 }

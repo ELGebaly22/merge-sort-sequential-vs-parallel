@@ -10,6 +10,9 @@ public class ParallelMergeSort implements SortAlgorithm {
 
     @Override
     public void sort(int[] arr) {
+        if (arr == null || arr.length <= 1) {
+            return;
+        }
         MergeSortTask mergeSortTask = new MergeSortTask(arr , 0 , arr.length-1 , threshold);
         try (ForkJoinPool forkJoinPool = new ForkJoinPool()) {
             forkJoinPool.invoke(mergeSortTask);
