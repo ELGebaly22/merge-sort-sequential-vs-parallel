@@ -1,0 +1,29 @@
+# Compiled output
+out/
+bin/
+build/
+target/
+*.class
+*.jar
+
+# IntelliJ per-user files (shared project files in .idea/ stay tracked)
+.idea/workspace.xml
+.idea/shelf/
+.idea/usage.statistics.xml
+.idea/dictionaries/
+
+# VS Code / Eclipse
+.vscode/
+.classpath
+.project
+.settings/
+
+# Logs and crash dumps
+*.log
+hs_err_pid*
+replay_pid*
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

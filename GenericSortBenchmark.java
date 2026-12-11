@@ -1,6 +1,5 @@
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.Random;
 
 public class GenericSortBenchmark {
     private final int warmupRuns;
@@ -16,9 +15,7 @@ public class GenericSortBenchmark {
         GenericSortAlgorithm<ComputeTask> par500     = new GenericParallelMergeSort<>(500);
         GenericSortAlgorithm<ComputeTask> par2000    = new GenericParallelMergeSort<>(2_000);
         GenericSortAlgorithm<ComputeTask> par10000   = new GenericParallelMergeSort<>(10_000);
-        Comparator<ComputeTask> byPriorityThenDuration = Comparator
-                .comparingInt(ComputeTask::getPriority).reversed()
-                .thenComparingInt(ComputeTask::getDurationMs);
+        Comparator<ComputeTask> byPriorityThenDuration = Main.getDefaultTaskComparator();
 
         GenericSortAlgorithm<ComputeTask> javaSort = (arr, cmp) -> Arrays.sort(arr, cmp);
         GenericSortAlgorithm<ComputeTask> javaPar  = (arr, cmp) -> Arrays.parallelSort(arr, cmp);
@@ -40,7 +37,7 @@ public class GenericSortBenchmark {
 
         for (int idx = 0; idx < sizes.length; idx++) {
             int size = sizes[idx];
-            ComputeTask[] base = generateTasks(size);
+            ComputeTask[] base = ArrayGenerator.computeTasks(size);
 
             double seqMs     = measureAverageMs(sequential, base, byPriorityThenDuration);
             double par500Ms  = measureAverageMs(par500, base, byPriorityThenDuration);
@@ -99,7 +96,7 @@ public class GenericSortBenchmark {
         System.out.printf("2. Large Data (%d tasks):  Winner = %s (%.3f ms vs Seq: %.3f ms -> %.2fx faster)%n",
                 largestSize, largestWinnerName, largestBestMs, largestSeqMs, largestSeqMs / largestBestMs);
         System.out.println("3. Verdict: Use Sequential for small inputs, and " + largestWinnerName + " for large workloads.");
-        ComputeTask[] sample = generateTasks(100_000);
+        ComputeTask[] sample = ArrayGenerator.computeTasks(100_000);
         largestWinnerAlgo.sort(sample, byPriorityThenDuration);
 
         System.out.println("\nSample Top 3 Tasks (from 100,000 tasks sorted by winner: " + largestWinnerName + "):");
@@ -125,21 +122,10 @@ public class GenericSortBenchmark {
         return (totalNanos / (double) timedRuns) / 1_000_000.0;
     }
 
-    private ComputeTask[] generateTasks(int count) {
-        Random rand = new Random(42);
-        ComputeTask[] tasks = new ComputeTask[count];
-        for (int i = 0; i < count; i++) {
-            int priority = 1 + rand.nextInt(10);
-            int durationMs = 5 + rand.nextInt(500);
-            tasks[i] = new ComputeTask(i + 1, priority, durationMs);
-        }
-        return tasks;
-    }
-
     @SafeVarargs
     private void verifyCorrectness(GenericSortAlgorithm<ComputeTask> seq, Comparator<ComputeTask> cmp,
                                    GenericSortAlgorithm<ComputeTask>... parallels) {
-        ComputeTask[] test = generateTasks(5_000);
+        ComputeTask[] test = ArrayGenerator.computeTasks(5_000);
         ComputeTask[] expected = test.clone();
         ComputeTask[] seqArr = test.clone();
 

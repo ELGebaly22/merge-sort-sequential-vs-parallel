@@ -1,5 +1,4 @@
 import java.util.Arrays;
-import java.util.Random;
 
 public class SortBenchmark {
     private final int warmupRuns;
@@ -25,7 +24,7 @@ public class SortBenchmark {
         System.out.println("-".repeat(126));
         for (String pattern : patterns) {
             for (int size : sizes) {
-                int[] base = generateArray(size, pattern);
+                int[] base = ArrayGenerator.generate(size, pattern);
                 double seqMs     = measureAverageMs(sequential, base);
                 double par500Ms  = measureAverageMs(par500, base);
                 double par2kMs   = measureAverageMs(par2000, base);
@@ -64,7 +63,8 @@ public class SortBenchmark {
         System.out.println("• Small arrays (10,000):        Seq wins (avoids ForkJoinPool thread creation overhead).");
         System.out.println("• Large arrays (100,000 - 1M):  Parallel wins (10k / 2k thresholds deliver up to ~5.2x speedup).\n");
     }
-    private double measureAverageMs(SortAlgorithm algorithm, int[] base) {
+    // Average wall time in ms over timedRuns, after warmupRuns untimed runs; each run sorts a fresh clone.
+    double measureAverageMs(SortAlgorithm algorithm, int[] base) {
         for (int i = 0; i < warmupRuns; i++) {
             int[] copy = base.clone();
             algorithm.sort(copy);
@@ -81,30 +81,6 @@ public class SortBenchmark {
 
         return (totalNanos / (double) timedRuns) / 1_000_000.0;// 1_000_000.0 is for making nano numbers readable from (ns) to (ms)
     }
-    private int[] generateArray(int size, String pattern) {
-        Random rand = new Random();// you can control seed
-        int[] arr = new int[size];
-
-        switch (pattern) {
-            case "Random":
-                for (int i = 0; i < size; i++)
-                    arr[i] = rand.nextInt(size);
-                break;
-            case "Reverse":
-                for (int i = 0; i < size; i++)
-                    arr[i] = size - i;
-                break;
-            case "Sorted":
-                for (int i = 0; i < size; i++)
-                    arr[i] = i;
-                break;
-            case "Duplicates":
-                for (int i = 0; i < size; i++)
-                    arr[i] = rand.nextInt(10);
-                break;
-        }
-        return arr;
-    }
     private void verifyCorrectness(SortAlgorithm seq, SortAlgorithm... parallels) {
         // you can pass zero up to infinity arguments in parallel merge sort
         int[][] edgeCases = {
@@ -113,7 +89,7 @@ public class SortBenchmark {
                 {5, 5, 5, 5, 5},
                 {1, 2, 3, 4, 5},
                 {5, 4, 3, 2, 1},
-                generateArray(10_000, "Random")
+                ArrayGenerator.generate(10_000, "Random")
         };
 
         for (int[] test : edgeCases) {

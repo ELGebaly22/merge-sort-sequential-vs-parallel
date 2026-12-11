@@ -27,22 +27,21 @@ A high-performance Java implementation and benchmarking suite comparing **Sequen
 ## 🗂️ Project Structure
 
 ```text
-src/
 ├── Main.java                        # Entry point & shared constants/helpers for CLI or GUI integration
+├── SortGui.java                     # Swing GUI: input, benchmark table, merge visualization
+├── ArrayGenerator.java              # Input generation: int[] patterns + ComputeTask[] for the bonus
 │
 ├── # Base Primitive (int[]) Implementation
-├── SortAlgorithm.java               # Functional interface for int[] sorting
-├── SequentialMergeSort.java         # Standard recursive Merge Sort & merge helper
-├── MergeSortTask.java               # RecursiveAction for ForkJoinPool parallel execution
-├── ParallelMergeSort.java           # Parallel Merge Sort runner with threshold cutoff
-├── SortBenchmark.java               # Benchmark harness, correctness checks & verdict for int[]
+├── SortAlgorithm.java               # Interface: void sort(int[] array)
+├── SequentialMergeSort.java         # Recursive Merge Sort & merge helper
+├── ParallelMergeSort.java           # ForkJoin Merge Sort; inner MergeSortTask extends RecursiveAction
+├── SortBenchmark.java               # Runs each algorithm, measures time, checks correctness & verdict
 │
 └── # Bonus Generic (T[] + Comparator) Implementation
     ├── ComputeTask.java             # Domain model (id, priority, durationMs)
-    ├── GenericSortAlgorithm.java    # Generic functional interface for T[] sorting
+    ├── GenericSortAlgorithm.java    # Generic interface for T[] sorting
     ├── GenericSequentialMergeSort.java
-    ├── GenericMergeSortTask.java    # Generic RecursiveAction task
-    ├── GenericParallelMergeSort.java
+    ├── GenericParallelMergeSort.java # Inner generic MergeSortTask extends RecursiveAction
     └── GenericSortBenchmark.java    # Generic benchmark harness, auto-decision & sample output
 ```
 
@@ -51,13 +50,13 @@ src/
 ## 🚀 How to Run
 
 ### Using an IDE (IntelliJ IDEA / Eclipse / VS Code)
-1. Open the project folder containing `src/`.
+1. Open the project folder.
 2. Run `Main.java`.
 
 ### Using Terminal / Command Line
 ```bash
 # Compile all source files
-javac -d out src/*.java
+javac -d out *.java
 
 # Run the full benchmark suite
 java -cp out Main
@@ -83,3 +82,14 @@ java -cp out Main
 * `Main.runBonusBenchmark()` — Executes the generic `ComputeTask` benchmark.
 * `Main.getDefaultTaskComparator()` — Returns the standardized `Comparator<ComputeTask>` (`Priority DESC, Duration ASC`).
 * `Main.DEFAULT_SIZES`, `Main.DEFAULT_PATTERNS`, `Main.DEFAULT_OBJECT_SIZES` — Shared benchmark parameters.
+
+---
+
+## 🖥️ GUI
+
+`SortGui.java` (Swing, no extra dependencies): enter an array (or generate a random one), pick a parallel threshold, then **Sort & Benchmark** to see average times for Sequential, Parallel, `Arrays.sort` and `Arrays.parallelSort`, plus an animated step-through of every merge.
+
+```bash
+javac -d out *.java
+java -cp out SortGui
+```
