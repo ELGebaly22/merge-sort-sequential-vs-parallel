@@ -15,7 +15,8 @@ public class SortGui extends JFrame {
     private final JTextArea input = new JTextArea(3, 60);
     private final JSpinner threshold = new JSpinner(new SpinnerNumberModel(2_000, 1, 1_000_000, 100));
     private final JTextArea output = new JTextArea(3, 60);
-    private final DefaultTableModel results = new DefaultTableModel(new String[]{"Algorithm", "Avg time (ms)", "Speedup vs Seq"}, 0);
+    private final DefaultTableModel results = new DefaultTableModel(SortBenchmark.COLUMNS, 0);
+    private final JTextArea log = new JTextArea(4, 60);
     private final BarPanel bars = new BarPanel();
     private final JLabel stepLabel = new JLabel("Sort an array to see the merges.");
     private final JSlider stepSlider = new JSlider(0, 0, 0);
@@ -30,6 +31,8 @@ public class SortGui extends JFrame {
         input.setLineWrap(true);
         output.setLineWrap(true);
         output.setEditable(false);
+        log.setEditable(false);
+        log.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         input.setText("38, 27, 43, 3, 9, 82, 10, 55, 1, 70, 21, 64, 5, 90, 14, 33");
 
         JButton random = new JButton("Random");
@@ -42,15 +45,18 @@ public class SortGui extends JFrame {
             input.setText(sb.toString());
         });
         JButton run = new JButton("Sort & Benchmark");
-        run.addActionListener(e -> runSort(run));
+        JButton full = new JButton("Run full benchmark");
+        run.addActionListener(e -> runSort(run, full));
+        full.addActionListener(e -> runFullBenchmark(run, full));
 
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT));
         controls.add(new JLabel("Random size:"));
         controls.add(randomSize);
         controls.add(random);
-        controls.add(new JLabel("Parallel threshold:"));
+        controls.add(new JLabel("Visualizer threshold:"));
         controls.add(threshold);
         controls.add(run);
+        controls.add(full);
 
         JPanel top = new JPanel(new BorderLayout());
         top.setBorder(BorderFactory.createTitledBorder("Input array (comma or space separated integers)"));
@@ -61,11 +67,15 @@ public class SortGui extends JFrame {
         bench.setBorder(BorderFactory.createTitledBorder(
                 "Benchmark (" + Main.WARMUP_RUNS + " warm-up + " + Main.TIMED_RUNS + " timed runs each)"));
         JTable table = new JTable(results);
-        table.setPreferredScrollableViewportSize(new Dimension(400, 100));
+        table.setPreferredScrollableViewportSize(new Dimension(400, 120));
         bench.add(new JScrollPane(table), BorderLayout.CENTER);
-        JPanel out = new JPanel(new BorderLayout());
-        out.setBorder(BorderFactory.createTitledBorder("Sorted output"));
-        out.add(new JScrollPane(output));
+        JPanel out = new JPanel(new GridLayout(1, 2));
+        JScrollPane logPane = new JScrollPane(log);
+        logPane.setBorder(BorderFactory.createTitledBorder("Benchmark log"));
+        JScrollPane outPane = new JScrollPane(output);
+        outPane.setBorder(BorderFactory.createTitledBorder("Sorted output"));
+        out.add(logPane);
+        out.add(outPane);
         bench.add(out, BorderLayout.SOUTH);
 
         JButton play = new JButton("Play / Pause");
@@ -102,7 +112,8 @@ public class SortGui extends JFrame {
         setLocationRelativeTo(null);
     }
 
-    private void runSort(JButton run) {
+    // Benchmarks the user's array (one "Custom" row, same columns as SortBenchmark) and loads the visualizer.
+    private void runSort(JButton... buttons) {
         int[] arr;
         try {
             arr = parse(input.getText());
@@ -115,26 +126,20 @@ public class SortGui extends JFrame {
             return;
         }
         int th = (int) threshold.getValue();
-        run.setEnabled(false);
-        results.setRowCount(0);
+        setBusy(true, buttons);
         output.setText("Running...");
         timer.stop();
 
-        new SwingWorker<Object[][], Void>() {
+        new SwingWorker<String[], Void>() {
             int[] sorted;
             List<Step> recorded;
             int[] visualBase;
 
             @Override
-            protected Object[][] doInBackground() {
-                String[] names = {"Sequential", "Parallel (threshold " + th + ")", "Arrays.sort", "Arrays.parallelSort"};
-                SortAlgorithm[] algos = {new SequentialMergeSort(), new ParallelMergeSort(th), Arrays::sort, Arrays::parallelSort};
+            protected String[] doInBackground() {
                 SortBenchmark bench = new SortBenchmark(Main.WARMUP_RUNS, Main.TIMED_RUNS);
-                double[] ms = new double[algos.length];
-                for (int i = 0; i < algos.length; i++) ms[i] = bench.measureAverageMs(algos[i], arr);
-                Object[][] rows = new Object[algos.length][];
-                for (int i = 0; i < algos.length; i++)
-                    rows[i] = new Object[]{names[i], String.format("%.4f", ms[i]), String.format("%.2fx", ms[0] / ms[i])};
+                bench.verifyCorrectness();
+                String[] row = bench.measureRow("Custom", arr);
 
                 sorted = arr.clone();
                 new ParallelMergeSort(th).sort(sorted);
@@ -145,18 +150,20 @@ public class SortGui extends JFrame {
                 visualBase = Arrays.copyOf(arr, Math.min(arr.length, MAX_VISUAL));
                 recorded = new ArrayList<>();
                 record(visualBase.clone(), 0, visualBase.length - 1, recorded);
-                return rows;
+                return row;
             }
 
             @Override
             protected void done() {
-                run.setEnabled(true);
+                setBusy(false, buttons);
                 try {
-                    for (Object[] row : get()) results.addRow(row);
+                    results.addRow(get());
                 } catch (Exception ex) {
-                    output.setText("Error: " + ex.getCause());
+                    log.setText("Error: " + ex.getCause());
+                    output.setText("");
                     return;
                 }
+                log.setText(SortBenchmark.CORRECTNESS_PASSED + "\nCustom input: " + arr.length + " elements.");
                 output.setText(sorted.length > 10_000
                         ? Arrays.toString(Arrays.copyOf(sorted, 10_000)) + " ... (" + sorted.length + " elements, first 10,000 shown)"
                         : Arrays.toString(sorted));
@@ -168,6 +175,45 @@ public class SortGui extends JFrame {
                 if (!steps.isEmpty()) start();
             }
         }.execute();
+    }
+
+    // Same run as the console's Main.runBaseBenchmark(): every pattern x size, rows appear as they finish.
+    private void runFullBenchmark(JButton... buttons) {
+        setBusy(true, buttons);
+        results.setRowCount(0);
+        log.setText("Running full benchmark (" + Main.DEFAULT_PATTERNS.length * Main.DEFAULT_SIZES.length + " rows, this takes a while)...");
+
+        new SwingWorker<Void, String[]>() {
+            @Override
+            protected Void doInBackground() {
+                SortBenchmark bench = new SortBenchmark(Main.WARMUP_RUNS, Main.TIMED_RUNS);
+                bench.verifyCorrectness();
+                for (String pattern : Main.DEFAULT_PATTERNS)
+                    for (int size : Main.DEFAULT_SIZES)
+                        publish(bench.measureRow(pattern, ArrayGenerator.generate(size, pattern)));
+                return null;
+            }
+
+            @Override
+            protected void process(List<String[]> rows) {
+                rows.forEach(results::addRow);
+            }
+
+            @Override
+            protected void done() {
+                setBusy(false, buttons);
+                try {
+                    get();
+                    log.setText(SortBenchmark.CORRECTNESS_PASSED + "\n\n" + SortBenchmark.VERDICT);
+                } catch (Exception ex) {
+                    log.setText("Error: " + ex.getCause());
+                }
+            }
+        }.execute();
+    }
+
+    private static void setBusy(boolean busy, JButton... buttons) {
+        for (JButton b : buttons) b.setEnabled(!busy);
     }
 
     private static int[] parse(String text) {

@@ -9,60 +9,71 @@ public class SortBenchmark {
         this.timedRuns = timedRuns;
     }
 
+    public static final String[] COLUMNS = {"Pattern", "Size", "Seq(ms)", "Par-500", "Par-2k", "Par-10k",
+            "Spd-500", "Spd-2k", "Spd-10k", "Best", "Arrays.sort", "parallelSort"};
+    private static final String ROW_FORMAT = "%-11s %-8s %-9s %-9s %-9s %-9s %-8s %-8s %-8s %-13s %-11s %-12s%n";
+    public static final String CORRECTNESS_PASSED = "All correctness checks passed!";
+    public static final String VERDICT = """
+            === Base Benchmark Verdict ===
+            • Small arrays (10,000):        Seq wins (avoids ForkJoinPool thread creation overhead).
+            • Large arrays (100,000 - 1M):  Parallel wins (10k / 2k thresholds deliver up to ~5.2x speedup).
+            """;
+
+    private final SortAlgorithm sequential = new SequentialMergeSort();
+    private final SortAlgorithm par500     = new ParallelMergeSort(500);
+    private final SortAlgorithm par2000    = new ParallelMergeSort(2_000);
+    private final SortAlgorithm par10000   = new ParallelMergeSort(10_000);
+    private final SortAlgorithm javaSort   = Arrays::sort;
+    private final SortAlgorithm javaPar    = Arrays::parallelSort;
+
     public void run(int[] sizes, String[] patterns) {
-        SortAlgorithm sequential = new SequentialMergeSort();
-        SortAlgorithm par500     = new ParallelMergeSort(500);
-        SortAlgorithm par2000    = new ParallelMergeSort(2_000);
-        SortAlgorithm par10000   = new ParallelMergeSort(10_000);
-        SortAlgorithm javaSort   = Arrays::sort;
-        SortAlgorithm javaPar    = Arrays::parallelSort;
-        verifyCorrectness(sequential, par500, par2000, par10000);
+        verifyCorrectness();
+        System.out.println(CORRECTNESS_PASSED + "\n");
         System.out.println("=== Base Benchmark: Primitive Integer Array (int[]) ===");
-        System.out.printf("%-11s %-8s %-9s %-9s %-9s %-9s %-8s %-8s %-8s %-13s %-11s %-12s%n",
-                "Pattern", "Size", "Seq(ms)", "Par-500", "Par-2k", "Par-10k",
-                "Spd-500", "Spd-2k", "Spd-10k", "Best", "Arrays.sort", "parallelSort");
+        System.out.printf(ROW_FORMAT, (Object[]) COLUMNS);
         System.out.println("-".repeat(126));
         for (String pattern : patterns) {
             for (int size : sizes) {
-                int[] base = ArrayGenerator.generate(size, pattern);
-                double seqMs     = measureAverageMs(sequential, base);
-                double par500Ms  = measureAverageMs(par500, base);
-                double par2kMs   = measureAverageMs(par2000, base);
-                double par10kMs  = measureAverageMs(par10000, base);
-                double javaMs    = measureAverageMs(javaSort, base);
-                double javaParMs = measureAverageMs(javaPar, base);
-                double spd500 = seqMs / par500Ms;
-                double spd2k  = seqMs / par2kMs;
-                double spd10k = seqMs / par10kMs;
-                // Compare Seq against all parallel thresholds so Best picks Seq when it is faster
-                String bestLabel = "Seq";
-                double bestMs = seqMs;
-
-                if (par500Ms < bestMs) {
-                    bestMs = par500Ms;
-                    bestLabel = "500";
-                }
-                if (par2kMs < bestMs) {
-                    bestMs = par2kMs;
-                    bestLabel = "2k";
-                }
-                if (par10kMs < bestMs) {
-                    bestMs = par10kMs;
-                    bestLabel = "10k";
-                }
-                String bestSummary = String.format("%s (%.2fx)", bestLabel, seqMs / bestMs);
-                System.out.printf("%-11s %-8d %-9.3f %-9.3f %-9.3f %-9.3f %-8s %-8s %-8s %-13s %-11.3f %-12.3f%n",
-                        pattern, size, seqMs, par500Ms, par2kMs, par10kMs,
-                        String.format("%.2fx", spd500),
-                        String.format("%.2fx", spd2k),
-                        String.format("%.2fx", spd10k),
-                        bestSummary, javaMs, javaParMs);
+                System.out.printf(ROW_FORMAT, (Object[]) measureRow(pattern, ArrayGenerator.generate(size, pattern)));
             }
         }
-        System.out.println("\n=== Base Benchmark Verdict ===");
-        System.out.println("• Small arrays (10,000):        Seq wins (avoids ForkJoinPool thread creation overhead).");
-        System.out.println("• Large arrays (100,000 - 1M):  Parallel wins (10k / 2k thresholds deliver up to ~5.2x speedup).\n");
+        System.out.println("\n" + VERDICT);
     }
+
+    // Times every algorithm on `base` and returns one table row, formatted to match COLUMNS.
+    public String[] measureRow(String pattern, int[] base) {
+        double seqMs     = measureAverageMs(sequential, base);
+        double par500Ms  = measureAverageMs(par500, base);
+        double par2kMs   = measureAverageMs(par2000, base);
+        double par10kMs  = measureAverageMs(par10000, base);
+        double javaMs    = measureAverageMs(javaSort, base);
+        double javaParMs = measureAverageMs(javaPar, base);
+        // Compare Seq against all parallel thresholds so Best picks Seq when it is faster
+        String bestLabel = "Seq";
+        double bestMs = seqMs;
+        if (par500Ms < bestMs) {
+            bestMs = par500Ms;
+            bestLabel = "500";
+        }
+        if (par2kMs < bestMs) {
+            bestMs = par2kMs;
+            bestLabel = "2k";
+        }
+        if (par10kMs < bestMs) {
+            bestMs = par10kMs;
+            bestLabel = "10k";
+        }
+        return new String[]{
+                pattern, String.valueOf(base.length),
+                ms(seqMs), ms(par500Ms), ms(par2kMs), ms(par10kMs),
+                speedup(seqMs / par500Ms), speedup(seqMs / par2kMs), speedup(seqMs / par10kMs),
+                String.format("%s (%.2fx)", bestLabel, seqMs / bestMs),
+                ms(javaMs), ms(javaParMs)};
+    }
+
+    private static String ms(double v) { return String.format("%.3f", v); }
+    private static String speedup(double v) { return String.format("%.2fx", v); }
+
     // Average wall time in ms over timedRuns, after warmupRuns untimed runs; each run sorts a fresh clone.
     double measureAverageMs(SortAlgorithm algorithm, int[] base) {
         for (int i = 0; i < warmupRuns; i++) {
@@ -81,8 +92,10 @@ public class SortBenchmark {
 
         return (totalNanos / (double) timedRuns) / 1_000_000.0;// 1_000_000.0 is for making nano numbers readable from (ns) to (ms)
     }
-    private void verifyCorrectness(SortAlgorithm seq, SortAlgorithm... parallels) {
-        // you can pass zero up to infinity arguments in parallel merge sort
+    // Throws AssertionError if any merge sort disagrees with Arrays.sort on the edge cases.
+    public void verifyCorrectness() {
+        SortAlgorithm seq = sequential;
+        SortAlgorithm[] parallels = {par500, par2000, par10000};
         int[][] edgeCases = {
                 {},
                 {42},
@@ -113,6 +126,5 @@ public class SortBenchmark {
                 }
             }
         }
-        System.out.println("All correctness checks passed!\n");
     }
 }
